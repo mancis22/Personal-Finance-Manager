@@ -10,7 +10,9 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700&display=swap">
 <style>
 :root{color-scheme:light;--bg:#fdfdfd;--card:#fdfdfd;--ink:#000;--mut:#686869;--line:#e4e4e5;--acc:#3fcf8e;--on:#000;--bad:#b3261e}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#000;--card:#0e0e0e;--ink:#fdfdfd;--mut:#a3a3a4;--line:#2a2a2b;--bad:#ff8a80}}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#000;--card:#0e0e0e;--ink:#fdfdfd;--mut:#a3a3a4;--line:#2a2a2b;--bad:#ff8a80}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#000;--card:#0e0e0e;--ink:#fdfdfd;--mut:#a3a3a4;--line:#2a2a2b;--bad:#ff8a80}
+:root[data-theme="light"]{color-scheme:light}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:600 16px/1.5 Manrope,system-ui,"Helvetica Neue",Arial,sans-serif}
 nav{position:fixed;inset:auto 0 0;display:flex;gap:2px;padding:8px 4px calc(8px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);z-index:2}
@@ -84,9 +86,29 @@ nav{width:240px}main{margin-left:240px}
 .duo{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
+/* Kenyamanan */
+.alat{position:absolute;top:16px;right:14px;display:flex;gap:6px;z-index:1}
+.alat button{width:44px;padding:0;border-radius:9999px;font-size:18px}
+h1{padding-right:150px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(160px + env(safe-area-inset-bottom));max-width:90vw;width:max-content;padding:12px 16px;border-radius:11px;background:var(--ink);color:var(--bg);font-size:14px;z-index:5}
+#toast:empty{display:none}
+#toast.bad{background:var(--bad);color:var(--bg)}
+body.sibuk:after{content:"";position:fixed;top:0;left:0;height:3px;width:40%;background:var(--acc);animation:jalan 1s linear infinite;z-index:9}
+@keyframes jalan{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+#offline{padding:8px;text-align:center;background:var(--bad);color:var(--bg);font-size:13px}
+small{display:block;color:var(--mut);margin-top:4px}
+@media(min-width:700px){#toast{bottom:24px}}
 </style>
+<script>try{const t=localStorage.getItem('tema');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body>
+<div id="offline" hidden>Offline: menampilkan data terakhir</div>
+<div class="alat">
+<button onclick="gantiTema()" aria-label="Ganti tema gelap atau terang" title="Tema">◐</button>
+<button onclick="sembunyikan()" aria-label="Sembunyikan atau tampilkan nominal" title="Sembunyikan nominal">👁</button>
+<button onclick="run('getData')" aria-label="Sinkronkan data" title="Sinkronkan">⟳</button>
+</div>
+<div id="toast" role="status"></div>
 <nav id="nav"></nav>
 <main id="main">Memuat data…</main>
 <button class="pri fab" aria-label="Catat transaksi" onclick="edit('Transaksi','')">+</button>
@@ -94,7 +116,9 @@ nav{width:240px}main{margin-left:240px}
 <script>
 let D, page = 'Ringkasan', bulan = new Date().toLocaleDateString('en-CA').slice(0, 7);
 const $ = id => document.getElementById(id);
-const rp = n => (n < 0 ? '-' : '') + 'Rp' + Math.round(Math.abs(n)).toLocaleString('id-ID');
+let tutup = false;
+try { tutup = localStorage.getItem('tutup') === '1'; } catch (e) {}
+const rp = n => tutup ? 'Rp••••' : (n < 0 ? '-' : '') + 'Rp' + Math.round(Math.abs(n)).toLocaleString('id-ID');
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const today = () => new Date().toLocaleDateString('en-CA');
 const tgl = s => s ? s.split('-').reverse().join('/') : '-';
@@ -136,7 +160,7 @@ async function run(fn, ...args) {
   if (!c) return hubungkan();
   if (sibuk) return;
   sibuk = true;
-  document.body.style.cursor = 'progress';
+  document.body.classList.add('sibuk');
   try {
     const res = await fetch(c.url, { method: 'POST', body: JSON.stringify({ token: c.token, fn, args }) });
     const out = await res.json();
@@ -145,20 +169,21 @@ async function run(fn, ...args) {
     tulis('data', D);
     $('dlg').close();
     render();
-    if (fn === 'backup') alert('Backup tersimpan di Google Drive.');
+    const pesan = { save: 'Tersimpan', remove: 'Dihapus', saveDarurat: 'Target diperbarui', backup: 'Backup tersimpan di Google Drive' }[fn];
+    if (pesan) toast(pesan);
   } catch (e) {
-    alert(navigator.onLine ? 'Gagal: ' + e.message : 'Sedang offline. Perubahan belum tersimpan.');
+    toast(navigator.onLine ? 'Gagal: ' + e.message : 'Sedang offline. Perubahan belum tersimpan.', true);
     if (!D) kosong();
   } finally {
     sibuk = false;
-    document.body.style.cursor = '';
+    document.body.classList.remove('sibuk');
   }
 }
 
 function hubungkan() {
   kosong();
   openForm('Hubungkan ke Spreadsheet', [['url','URL web app (diakhiri /exec)','url'],['token','Token','password']], baca('koneksi') || {}, v => {
-    if (!v.url.startsWith('https://script.google.com/')) return alert('URL harus dari script.google.com.');
+    if (!v.url.startsWith('https://script.google.com/')) return toast('URL harus dari script.google.com.');
     tulis('koneksi', { url: v.url.trim(), token: v.token.trim() });
     $('dlg').close();
     run('getData');
@@ -176,6 +201,7 @@ function putuskan() {
 }
 
 function openForm(title, fields, values, submit) {
+  document.body.appendChild($('toast'));
   $('form').innerHTML = '<h2>' + title + '</h2>' + fields.map(([k, label, type = 'text', opt]) => {
     const v = esc(values[k] ?? (type === 'date' && !opt ? today() : ''));
     const list = Array.isArray(type) ? type : type === 'rekening' ? opsiRek() : type === 'kategori' ? opsiKat(values[k]) : null;
@@ -189,13 +215,13 @@ function openForm(title, fields, values, submit) {
 }
 
 function edit(sheet, id) {
-  if (sheet === 'Transaksi' && !D.Rekening.length) return alert('Tambah rekening dulu di menu Rekening.');
+  if (sheet === 'Transaksi' && !D.Rekening.length) return toast('Tambah rekening dulu di menu Rekening.');
   const old = D[sheet].find(x => x.id === id) || {};
   openForm((id ? 'Ubah ' : 'Tambah ') + sheet.toLowerCase(), F[sheet], old, v => run('save', sheet, { ...v, id }));
 }
 
 function mutasi(refId, jenis) {
-  if (!D.Rekening.length) return alert('Tambah rekening dulu di menu Rekening.');
+  if (!D.Rekening.length) return toast('Tambah rekening dulu di menu Rekening.');
   openForm(jenis + ' dana', [['tanggal','Tanggal','date'],['rekening','Rekening','rekening'],['jumlah','Jumlah','number'],['catatan','Catatan','text',1]], {},
     v => run('save', 'Mutasi', { ...v, refId, jenis }));
 }
@@ -289,9 +315,9 @@ const PAGES = {
     return filter() + '<h2>Anggaran</h2>' + add('Anggaran', 'Tambah anggaran') + table(['Kategori','Terpakai','Batas','Progres','Aksi'], D.Anggaran.map(a => {
       const used = total(t.filter(x => x.kategori.toLowerCase() === a.kategori.toLowerCase()));
       return [esc(a.kategori), `<span class="${used > a.jumlah ? 'bad' : ''}">${rp(used)}${used > a.jumlah ? ' (lewat batas)' : ''}</span>`, rp(a.jumlah), bar(used, a.jumlah), acts('Anggaran', a.id)];
-    })) + '<h2>Transaksi</h2>' + add('Transaksi', 'Catat transaksi') + table(['Tanggal','Jenis','Kategori','Rekening','Jumlah','Catatan','Aksi'],
+    })) + '<h2>Transaksi</h2>' + add('Transaksi', 'Catat transaksi') + ' <button onclick="ekspor()">Ekspor CSV</button><label>Cari<input type="search" placeholder="Kategori, catatan, rekening" oninput="cari(this.value)"></label><div id="trx">' + table(['Tanggal','Jenis','Kategori','Rekening','Jumlah','Catatan','Aksi'],
       bulanIni().sort((a, b) => b.tanggal.localeCompare(a.tanggal)).map(x =>
-        [tgl(x.tanggal), x.jenis, esc(x.kategori), esc(namaRek(x.rekening) + (x.tujuan ? ' ke ' + namaRek(x.tujuan) : '')), rp(x.jumlah), esc(x.catatan), acts('Transaksi', x.id)]));
+        [tgl(x.tanggal), x.jenis, esc(x.kategori), esc(namaRek(x.rekening) + (x.tujuan ? ' ke ' + namaRek(x.tujuan) : '')), rp(x.jumlah), esc(x.catatan), acts('Transaksi', x.id)])) + '</div>';
   }
 };
 
@@ -345,6 +371,58 @@ document.addEventListener('keydown', e => {
   if (NAMES[e.key - 1]) go(NAMES[e.key - 1]);
   else if (e.key.toLowerCase() === 'n') { e.preventDefault(); edit('Transaksi', ''); }
 });
+
+let waktu;
+function toast(pesan, galat) {
+  // Formulir yang terbuka menutupi halaman, jadi pesan dipindah ke dalamnya.
+  ($('dlg').open ? $('dlg') : document.body).appendChild($('toast'));
+  $('toast').textContent = pesan;
+  $('toast').className = galat ? 'bad' : '';
+  clearTimeout(waktu);
+  waktu = setTimeout(() => $('toast').textContent = '', 3500);
+}
+
+function gantiTema() {
+  const r = document.documentElement;
+  const gelap = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme:dark)').matches;
+  r.dataset.theme = gelap ? 'light' : 'dark';
+  try { localStorage.setItem('tema', r.dataset.theme); } catch (e) {}
+}
+
+function sembunyikan() {
+  tutup = !tutup;
+  try { localStorage.setItem('tutup', tutup ? '1' : '0'); } catch (e) {}
+  if (D) render();
+}
+
+function cari(q) {
+  document.querySelectorAll('#trx tbody tr').forEach(tr => tr.hidden = !tr.textContent.toLowerCase().includes(q.toLowerCase()));
+}
+
+function ekspor() {
+  const teks = v => '"' + String(v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"';
+  const baris = [['Tanggal','Jenis','Kategori','Rekening','Jumlah','Catatan']]
+    .concat(bulanIni().map(x => [x.tanggal, x.jenis, x.kategori, namaRek(x.rekening), x.jumlah, x.catatan]));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + baris.map(r => r.map(teks).join(',')).join('\n')], { type: 'text/csv' }));
+  a.download = 'transaksi-' + bulan + '.csv';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// Pratinjau rupiah saat mengetik nominal.
+$('form').addEventListener('input', e => {
+  const i = e.target;
+  if (i.type !== 'number' || i.name === 'bulan') return;
+  let k = i.nextElementSibling;
+  if (!k) i.after(k = document.createElement('small'));
+  k.textContent = i.value ? 'Rp' + Number(i.value).toLocaleString('id-ID') : '';
+});
+
+const jaringan = () => $('offline').hidden = navigator.onLine;
+addEventListener('offline', jaringan);
+addEventListener('online', () => { jaringan(); run('getData'); });
+jaringan();
 
 D = baca('data');
 if (D) render();
