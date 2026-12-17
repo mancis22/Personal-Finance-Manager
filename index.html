@@ -424,20 +424,16 @@ addEventListener('offline', jaringan);
 addEventListener('online', () => { jaringan(); run('getData'); });
 jaringan();
 
-D = baca('data');
-if (D) render();
-run('getData');
+function mulaiDasar() {          // dipakai bila fitur.js gagal dimuat
+  D = baca('data');
+  if (D) render();
+  run('getData');
+}
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
-
-window.mulaiAman = () => {
-  const ls = baca, sleep = ms => new Promise(r => setTimeout(r, ms));
-  const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b)));
-  const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-  const sha = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('bk:' + s)))].map(x => x.toString(16).padStart(2, '0')).join('');
-  const WARNA = ['#3fcf8e', '#4c9aff', '#f5a524', '#e5484d', '#a78bfa', '#2dd4bf', '#f472b6', '#94a3b8', '#fb923c', '#84cc16'];
-  const wk = k => { let h = 0; for (const c of String(k)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return WARNA[h % WARNA.length]; };
-  const ymd = d => d.toLocaleDateString('en-CA');
-  const nx = k => { const [y, m] = k.split('-').map(Number); return ymd(new Date(y, m, 1)).slice(0, 7); };
 </script>
+</script>
+<script src="fitur.js"></script>
+<script>(window.mulaiAman || mulaiDasar)();</script>
+</body>
 </body>
 </html>
