@@ -1,4 +1,4 @@
-const CACHE = 'keuangan-v2';
+const CACHE = 'keuangan-v3';
 const FILES = ['./', 'index.html', 'fitur.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 // Tiap file di-cache sendiri-sendiri: satu file hilang tidak menggagalkan instalasi.
 self.addEventListener('install', e => e.waitUntil(
